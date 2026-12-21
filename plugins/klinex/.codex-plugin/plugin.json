@@ -1,0 +1,11 @@
+{
+  "name": "klinex",
+  "version": "0.2.2",
+  "description": "Filter Codex tool arguments and results with local Klinex confidentiality rules.",
+  "hooks": "./hooks/hooks.json",
+  "author": {
+    "name": "19h"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/19h/klinex"
+}

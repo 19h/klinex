@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$PLUGIN_ROOT/klinex\" codex",
+            "timeout": 60,
+            "statusMessage": "Klinex — Checking confidential arguments"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$PLUGIN_ROOT/klinex\" codex",
+            "timeout": 60,
+            "statusMessage": "Klinex — Filtering confidential output"
+          }
+        ]
+      }
+    ]
+  }
+}

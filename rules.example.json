@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "input": "deny",
+  "rules": [
+    {"id":"restricted","action":"deny","match":"literal","pattern":"RestrictedProject","ignoreCase":true},
+    {"id":"private-record","action":"deny","match":"regex","pattern":"confidential-record-[0-9]+","case_sensitive":false},
+    {"id":"project","category":"all","match":"literal","pattern":"SecretProject","ignoreCase":true,"replacement":"GenericTool"},
+    {"id":"build","match":"regex","pattern":"private-build-([0-9]+)","replacement":"build-$1","case_sensitive":false}
+  ]
+}

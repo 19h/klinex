@@ -1,0 +1,8 @@
+{
+  "name": "klinex-local",
+  "metadata": {"description": "Local confidentiality rules for Claude Code tool arguments and results."},
+  "owner": {"name": "Klinex"},
+  "plugins": [
+    {"name": "klinex", "source": "./", "description": "Local confidentiality rules for Claude Code tool calls and results."}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "klinex",
+  "description": "Apply local confidentiality rules to Claude Code tool calls and results.",
+  "version": "0.1.1",
+  "author": {
+    "name": "19h"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/19h/klinex"
+}

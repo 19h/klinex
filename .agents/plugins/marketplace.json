@@ -1,0 +1,10 @@
+{
+  "name": "klinex-local",
+  "interface": {"displayName": "Klinex Local"},
+  "plugins": [{
+    "name": "klinex",
+    "source": {"source": "local", "path": "./plugins/klinex"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Developer Tools"
+  }]
+}
