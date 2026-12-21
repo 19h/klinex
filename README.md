@@ -1,8 +1,14 @@
 # Klinex
 
-Klinex filters tool arguments and results in Claude Code and Codex. It runs locally and reads a JSON policy on each hook invocation. Both clients use the same Go rule engine.
+Klinex applies local confidentiality rules to Claude Code and Codex. It checks tool arguments before execution and filters results before the client sends them to the model.
 
-Use it to give an internal project a consistent alias in source listings, strip customer names from test output, or keep a restricted record out of the model's context.
+- **Block paths.** Protect `/foo/bar` and Klinex rejects `find / -name '*.foo'` because the search would include that directory.
+- **Replace text.** Give an internal project a consistent alias in file listings and logs while keeping source files intact.
+- **Deny sensitive calls and results.** A single match can prevent execution or withhold the entire result of a completed call.
+
+[Install](#install) · [Upgrade](#upgrade) · [Policy files](#policy-files) · [Block paths](#block-filesystem-paths) · [Rule reference](#rule-fields) · [Coverage limits](#coverage-limits)
+
+The following examples use [rules.example.json](rules.example.json).
 
 | Rule | Tool input or output | What happens |
 | --- | --- | --- |
@@ -11,7 +17,7 @@ Use it to give an internal project a consistent alias in source listings, strip 
 | Deny a tool call | A command mentions `RestrictedProject` | Klinex denies that call before it runs. The turn continues. |
 | Withhold a result | One of 500 lines contains `confidential-record-42` | Klinex withholds all 500 lines. The command has already run. |
 
-These examples use [rules.example.json](rules.example.json). Klinex only sees events the client sends to its hooks. Use filesystem permissions or a sandbox to prevent access to sensitive files.
+Klinex can inspect only the events a client sends to its hooks. Use filesystem permissions or a sandbox when a process must never access a file.
 
 ## Install
 
@@ -52,9 +58,30 @@ codex --enable hooks
 
 Open `/hooks` and review both Klinex hooks. Confirm that **Checking confidential arguments** and **Filtering confidential output** are enabled and trusted. Codex skips untrusted hooks. To enable hooks across sessions, run `codex features enable hooks`. This setting applies to all plugins. Review trust again after an update.
 
+## Upgrade
+
+From the checkout you registered as a marketplace, update the source and rebuild both binaries.
+
+```sh
+git pull --ff-only
+make build
+```
+
+Run the command for each installed client.
+
+```sh
+# Claude Code
+claude plugin update klinex@klinex-local --scope user
+
+# Codex
+codex plugin add klinex@klinex-local
+```
+
+Restart the client and open `/hooks`. In Codex, review any hooks marked **modified**. Both hooks must be trusted before filtering resumes. Policy edits alone take effect on the next hook invocation.
+
 ## Policy files
 
-Create the policy in your editor. Keep it outside the checkout and restrict read access to your account. Klinex reads the files again for each call. Saving a rule change requires no restart.
+Create the policy in your editor. Keep it outside the checkout and restrict read access to your account. For one policy across both clients, put your rules in the shared defaults file. Add a client file only when you need different behavior.
 
 | Scope | Default file | Override |
 | --- | --- | --- |
@@ -74,9 +101,12 @@ Klinex skips missing default files. A missing explicit file, malformed JSON or i
 
 ## Configuration
 
+This policy blocks access to a directory, aliases a project name, preserves a build number and denies calls or results containing a restricted name. Replace the sample paths and patterns with your own.
+
 ```json
 {
   "version": 2,
+  "blocked_paths": ["/foo/bar"],
   "input": "deny",
   "rules": [
     {
@@ -116,6 +146,8 @@ Klinex skips missing default files. A missing explicit file, malformed JSON or i
 
 ### Block filesystem paths
 
+A path-only policy needs no text rules. Add `blocked_paths` at the top level of an existing policy or use this as a complete file.
+
 ```json
 {
   "blocked_paths": ["/foo/bar", "/srv/private records", "/etc/example.key"]
@@ -124,7 +156,9 @@ Klinex skips missing default files. A missing explicit file, malformed JSON or i
 
 Use absolute POSIX paths without globs. A directory covers all descendants. The check runs before tool execution and again after any input rewrite. A match denies that call and lets the turn continue. The error omits the protected path, although the client can echo the original arguments.
 
-A search root must be disjoint from every blocked tree. Klinex rejects the whole command if a root contains a protected path. It does not rely on filename patterns, depth limits or pruning to protect the tree.
+**Klinex checks where a search starts.** It denies a search rooted inside a blocked directory, at the directory itself, or at any ancestor. With multiple starting points, one overlap denies the entire command. Filename filters, depth limits and `-prune` do not override the decision.
+
+Shared and client path lists are cumulative. An empty client list cannot remove a shared restriction. To remove a path, edit the policy that added it.
 
 | Operation with `/foo/bar` blocked | Decision |
 | --- | --- |
@@ -132,6 +166,7 @@ A search root must be disjoint from every blocked tree. Klinex rejects the whole
 | `find / -name '*.foo'` | Deny. The root includes `/foo/bar`. |
 | `find /tmp /foo -type f` | Deny. One starting point overlaps. |
 | `find .` or `find -name '*.foo'` from `/foo` | Deny. The current directory includes the blocked tree. |
+| `find /foo/bar -maxdepth 0` | Deny. The starting point itself is protected. |
 | `find /foo/barista -name '*.foo'` | Allow. The directories are siblings. |
 
 Klinex checks common file arguments, patch headers, shell words, redirections and search roots. It resolves relative paths against the working directory supplied by the client. Local checks also resolve existing symlink prefixes and compare file identities for explicitly blocked files. Remote checks use path text only.
@@ -139,6 +174,23 @@ Klinex checks common file arguments, patch headers, shell words, redirections an
 With blocked paths configured, Klinex rejects some safe calls when it cannot establish their scope. Examples include shell substitutions, directory changes, nested shells, PowerShell and `find -exec`. Several search tools assume the current directory is in scope even with explicit arguments. Run a narrower search from a separate directory if you need to work outside a protected tree.
 
 **For mandatory isolation, deny access at the OS or sandbox level.** Hooks inspect arguments. They cannot mediate file opens inside arbitrary programs, follow every link encountered during a walk or prevent a path from changing after approval. Path rules also do not redact text already returned by a tool. Add text rules for that.
+
+#### Test a path rule without running the command
+
+With the example path policy active, run this from the checkout. The command inside the JSON is sample hook input. Only the Klinex binary executes.
+
+```sh
+./klinex codex <<'JSON'
+{
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "cwd": "/tmp",
+  "tool_input": {"command": "find / -name '*.foo'"}
+}
+JSON
+```
+
+Expect `"permissionDecision":"deny"`. Use `./klinex` without `codex` to test the Claude Code policy. Try `find /foo/barista -name '*.foo'` as a control. With only `/foo/bar` blocked, Klinex prints nothing for the allowed call. The `preview` subcommand checks text replacements and denials only.
 
 ### Rule fields
 
