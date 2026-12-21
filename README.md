@@ -15,7 +15,7 @@ These examples use [rules.example.json](rules.example.json). Klinex only sees ev
 
 ## Install
 
-Build from source with Go 1.22 or later, Make and a POSIX shell. The Go module uses only the standard library. The repository ships no executables.
+Build from source with Go 1.22 or later, Make and a POSIX shell. The first build downloads the pinned [shell parser](https://pkg.go.dev/mvdan.cc/sh/v3/syntax). The repository ships no executables.
 
 ```sh
 git clone https://github.com/19h/klinex.git
@@ -70,7 +70,7 @@ claude
 codex --enable hooks
 ```
 
-Klinex skips missing default files. A missing explicit file, malformed JSON or invalid rule causes Klinex to deny incoming calls. With no enabled rules, only the policy file guard remains active. Run `./klinex preview` or `./plugins/klinex/klinex codex preview` with text on stdin to check the selected policy. Preview treats stdin as one result string. It does not execute tools or simulate input permissions.
+Klinex skips missing default files. A missing explicit file, malformed JSON or invalid rule causes Klinex to deny incoming calls. The policy file guard and any blocked paths apply even when all text rules are disabled. Run `./klinex preview` or `./plugins/klinex/klinex codex preview` with text on stdin to check the selected policy. Preview treats stdin as one result string. It does not execute tools or simulate input permissions.
 
 ## Configuration
 
@@ -106,12 +106,39 @@ Klinex skips missing default files. A missing explicit file, malformed JSON or i
 | Field | Default | Behavior |
 | --- | --- | --- |
 | `version` | Optional | Use `2` for new policies. |
-| `rules` | Required | Array of rules. Use `[]` for an empty policy. |
+| `rules` | Required unless paths are configured | Array of text rules. Use `[]` for an empty policy. |
+| `blocked_paths` | `[]` | Absolute files or directories to protect. Shared and client lists are combined. |
 | `input` | `"deny"` | If a replacement would change an argument, deny the call. Set `"replace"` to execute with rewritten arguments. |
 | `restore_paths` | `false` | Resolve literal aliases in supported file path arguments. Requires `input: "deny"`. |
 | `codexTextFeedback` | `false` | Deliver sanitized plain text without a blocked status on direct Codex calls. See [Codex results](#codex-results). |
 
 **Input rewriting changes what runs.** Rewriting a shell command, destination path or patch can change files on disk. Explicit deny rules take precedence in both input modes. Klinex checks arguments and results before and after rewriting.
+
+### Block filesystem paths
+
+```json
+{
+  "blocked_paths": ["/foo/bar", "/srv/private records", "/etc/example.key"]
+}
+```
+
+Use absolute POSIX paths without globs. A directory covers all descendants. The check runs before tool execution and again after any input rewrite. A match denies that call and lets the turn continue. The error omits the protected path, although the client can echo the original arguments.
+
+A search root must be disjoint from every blocked tree. Klinex rejects the whole command if a root contains a protected path. It does not rely on filename patterns, depth limits or pruning to protect the tree.
+
+| Operation with `/foo/bar` blocked | Decision |
+| --- | --- |
+| `cat /foo/bar/config` or writing a new file under `/foo/bar` | Deny |
+| `find / -name '*.foo'` | Deny. The root includes `/foo/bar`. |
+| `find /tmp /foo -type f` | Deny. One starting point overlaps. |
+| `find .` or `find -name '*.foo'` from `/foo` | Deny. The current directory includes the blocked tree. |
+| `find /foo/barista -name '*.foo'` | Allow. The directories are siblings. |
+
+Klinex checks common file arguments, patch headers, shell words, redirections and search roots. It resolves relative paths against the working directory supplied by the client. Local checks also resolve existing symlink prefixes and compare file identities for explicitly blocked files. Remote checks use path text only.
+
+With blocked paths configured, Klinex rejects some safe calls when it cannot establish their scope. Examples include shell substitutions, directory changes, nested shells, PowerShell and `find -exec`. Several search tools assume the current directory is in scope even with explicit arguments. Run a narrower search from a separate directory if you need to work outside a protected tree.
+
+**For mandatory isolation, deny access at the OS or sandbox level.** Hooks inspect arguments. They cannot mediate file opens inside arbitrary programs, follow every link encountered during a walk or prevent a path from changing after approval. Path rules also do not redact text already returned by a tool. Add text rules for that.
 
 ### Rule fields
 

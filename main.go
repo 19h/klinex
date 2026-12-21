@@ -94,6 +94,9 @@ func (p Policy) handle(e object) object {
 			return stop()
 		}
 		guard := newGuard(e)
+		if len(p.blocked) > 0 {
+			guard.scope = newPathScope(guard.cwd, tool, p.blocked, e["tool_target_is_remote"] == true)
+		}
 		if decision := p.checkInput(guard, input); decision != nil {
 			return decision
 		}

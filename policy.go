@@ -24,7 +24,8 @@ type Rule struct {
 	Extent                                string `json:"replacement_extent"`
 }
 type Config struct {
-	CodexTextFeedback *bool `json:"codexTextFeedback"`
+	BlockedPaths      []string `json:"blocked_paths"`
+	CodexTextFeedback *bool    `json:"codexTextFeedback"`
 	Version           int
 	Input             string
 	Rules             []Rule
@@ -36,6 +37,7 @@ type compiled struct {
 	priority int
 }
 type Policy struct {
+	blocked           []string
 	codexTextFeedback bool
 	rules             []compiled
 	deny              []*regexp.Regexp
@@ -71,7 +73,7 @@ func loadFor(env, fallback string) (Policy, error) {
 			return Policy{}, err
 		}
 		var c Config
-		if json.Unmarshal(data, &c) != nil || c.Rules == nil || c.Version < 0 || c.Version > 2 {
+		if json.Unmarshal(data, &c) != nil || (c.Rules == nil && len(c.BlockedPaths) == 0) || c.Version < 0 || c.Version > 2 {
 			return Policy{}, invalid
 		}
 		configs = append(configs, c)
@@ -111,6 +113,12 @@ func compile(configs ...Config) (Policy, error) {
 	p := Policy{input: "deny"}
 	restore := false
 	for _, c := range configs {
+		for _, path := range c.BlockedPaths {
+			if !filepath.IsAbs(path) || strings.ContainsAny(path, "*?[\x00") {
+				return Policy{}, invalid
+			}
+			p.blocked = append(p.blocked, filepath.Clean(path))
+		}
 		if c.CodexTextFeedback != nil {
 			p.codexTextFeedback = *c.CodexTextFeedback
 		}

@@ -1,7 +1,7 @@
 {
   "name": "klinex",
   "description": "Apply local confidentiality rules to Claude Code tool calls and results.",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "author": {
     "name": "19h"
   },

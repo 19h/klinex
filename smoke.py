@@ -92,4 +92,15 @@ with tempfile.TemporaryDirectory(dir=root) as tmp, http.server.ThreadingHTTPServ
         if name != "Glob":
             assert "forbidden" in str(results[0]),results
         assert 'GenericTool' in str(results[1]),results
+    private=sample.with_name("protected")
+    private.mkdir()
+    (private / "sample.foo").touch()
+    config["blocked_paths"]=[str(private)]
+    policy.write_text(json.dumps(config))
+    for name,args in [("Bash",{"command":"find . -name '*.foo'"}),
+                      ("Read",{"file_path":str(private / "sample.foo")}),
+                      ("Glob",{"pattern":"**/*.foo"})]:
+        run(private,name,args).check_returncode()
+        assert len(results)==2 and "forbidden" in str(results[0]),results
+        assert "GenericTool" in str(results[1]),results
     server.shutdown()

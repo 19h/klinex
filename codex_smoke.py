@@ -8,7 +8,7 @@ import tempfile
 import threading
 
 ROOT = Path(__file__).resolve().parent
-commands = ["cat sample.txt", "cat private.txt", "cat RestrictedProject", "cat klinex.rules.json", "cat sample.txt; exit 1", "cat private-build-42", "printf done"]
+commands = ["cat sample.txt", "cat private.txt", "cat RestrictedProject", "cat klinex.rules.json", "cat sample.txt; exit 1", "cat private-build-42", "printf done", "find . -name '*.foo'", "find public -name '*.foo'"]
 requests = []
 
 
@@ -50,6 +50,10 @@ with tempfile.TemporaryDirectory(dir=ROOT) as folder, http.server.ThreadingHTTPS
     cli("plugin", "add", "klinex@klinex-local")
     config = json.loads((ROOT / "rules.example.json").read_text())
     config["input"] = "replace"
+    config["blocked_paths"] = [str(home / "protected")]
+    for directory in ("protected", "public"):
+        (home / directory).mkdir()
+        (home / directory / "sample.foo").touch()
     (home / "klinex.rules.json").write_text(json.dumps(config))
     (home / "build-42").write_text("rewritten input reached the fixture")
     (home / "sample.txt").write_text("SecretProject")
@@ -86,5 +90,7 @@ stream_max_retries = 0
         assert "GenericTool" in str(outputs[4]), outputs
         assert "rewritten input reached the fixture" in str(outputs[5]), outputs
         assert "done" in str(outputs[6])
+        assert "forbidden" in str(outputs[7]), outputs
+        assert "public/sample.foo" in str(outputs[8]), outputs
         print("Codex tool filtering passed")
     server.shutdown()

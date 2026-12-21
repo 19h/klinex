@@ -38,6 +38,9 @@ func denyCall() object {
 }
 
 func (p Policy) checkInput(g *guard, input any) object {
+	if g.scope != nil && g.scope.reject(input) {
+		return denyCall()
+	}
 	if containsText(input, g.referencesPolicy) {
 		return denyCall()
 	}
@@ -57,6 +60,7 @@ func (p Policy) denied(value any) bool {
 }
 
 type guard struct {
+	scope      *pathScope
 	cwd        string
 	files      []string
 	identities []os.FileInfo
